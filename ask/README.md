@@ -409,17 +409,17 @@ ask review --claude opus --codex example-codex-model --agy example-agy-model \
 Any prompt works, built the same way as for `ask`: the words after the
 flags, `-f` files, and a lone `-` for stdin. Each tool gets the same text.
 
-Pass the files to review with `-f` when agy is one of the tools. In a
-headless run, agy's read-only mode refuses shell commands, so an agy that
-tries to read a file with one gives no answer. With the text attached, it
-does not need to.
+In a headless run, agy's read-only mode refuses shell commands, so an agy
+that tries to read a file with one gives no answer. agy reads files with its
+own file tools instead, which the read-only mode allows.
 
 agy's read-only setup runs it with `--mode plan`, which tells it to write a
 plan and wait for approval. A headless run cannot approve, so agy can end
 with a plan instead of a review. `ask` puts a short note in front of agy's
-prompt that tells it the answer is the plan and rules out shell commands
-and other tools. agy therefore reviews only the text of its prompt and the
-files attached with `-f`; it does not open other files in the folder.
+prompt. The note tells it the answer is the plan, rules out shell commands
+and changes to files, and lets it read files and list folders in the
+folder under review. A prompt that names files in that folder
+works for agy as it does for the other tools.
 If agy still writes a plan, the review fails with `agy wrote a plan instead
 of an answer` and the plan's path. See
 [docs/read-only-tests.md](docs/read-only-tests.md#agy).

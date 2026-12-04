@@ -233,6 +233,29 @@ tokens. The guard did not trip, so no run wrote a plan. Three runs show
 the note works on this agy version; they do not prove it always will,
 which is why the guard stays.
 
+#### Reading files in the reviewed folder (2026-12-04)
+
+The note first said "Apart from this file, do not run any shell command or
+use any other tool" and "Work only from the text in this file". That also
+ruled out agy's file tools. A review prompt that names files in the `-C`
+folder, a JSON file and a folder of supporting files, got an empty answer
+that said the files were not attached and that the note forbade reading
+them. The note now lets agy read files and list folders in the working
+folder, and still rules out shell commands and changes to files.
+
+Live checks on 2026-12-04, agy 1.5.24, `gemini-4-hydrogen-high`,
+`ask review --agy ... -C <folder> -f <prompt>`, where the prompt names a
+JSON file and a folder of supporting files in `<folder>` and attaches neither:
+
+| Build | Runs | Read the files and answered | Did not read them |
+|---|---|---|---|
+| ask before this change | 4 | 1 | 3 |
+| this change | 4 | 4 | 0 |
+
+The four runs with the old note include one with `--as adversarial`, which
+reviewed the prompt itself; it is counted as not reading the files. No run
+of this change wrote a plan or ended on a refused shell command.
+
 ### opencode
 
 Read-only is not tested, so `ask opencode` needs `--write`.
