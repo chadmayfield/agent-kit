@@ -13,6 +13,23 @@ import (
 
 const agyTestID = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
 
+// TestAgyPlanNoteAllowsReadingFiles checks that the note lets a review read
+// the files of the folder it reviews and still rules out shell commands and
+// writes. A note that ruled out every tool made agy answer that it could not
+// see the files the prompt named.
+func TestAgyPlanNoteAllowsReadingFiles(t *testing.T) {
+	for _, want := range []string{"You may read files", "Do not run any shell command", "do not create, change or delete any file"} {
+		if !strings.Contains(agyPlanNote, want) {
+			t.Errorf("agyPlanNote lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"use any other tool", "Work only from the text in this file"} {
+		if strings.Contains(agyPlanNote, bad) {
+			t.Errorf("agyPlanNote still says %q", bad)
+		}
+	}
+}
+
 // TestAgyReadOnlyAddsPlanNote checks that a read-only run puts the plan
 // note in front of the prompt and gets the plan guard, and that a --write
 // run gets neither.

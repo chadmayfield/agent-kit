@@ -30,11 +30,13 @@ const agyMessage = "Read the file %s and follow the instructions in it."
 // when the prompt said not to use tools. Naming the /plan instruction and
 // saying the answer is the plan fixed it in a live run. Shell commands
 // outside agy's allow-list are soft-denied, which ends a --print run with no
-// answer, so the note also rules them out.
+// answer, so the note also rules them out. It allows reading files: a
+// review of a folder needs the files in it, and a note that ruled out every
+// tool made agy answer that it could not see them.
 const agyPlanNote = `IMPORTANT FOR THIS RUN, read before anything else:
 1. This is a single, non-interactive run. No one can read a plan, answer a question or approve anything, so a run that ends with a plan or a request for approval has failed.
 2. This session starts with a /plan instruction. For this task, your answer itself is the plan. Do not create implementation_plan.md, a walkthrough or any other artifact, and do not ask for approval. Write your complete answer as your final response text.
-3. Apart from this file, do not run any shell command or use any other tool. Such calls are refused in this session and end the run with no answer. Work only from the text in this file, which includes any files attached to the request.`
+3. You may read files and list folders, in the current working folder and below it. When the text below names files or folders to read, read them; they are part of the task. Do not run any shell command, and do not create, change or delete any file. Shell commands are refused in this session and end the run with no answer.`
 
 // agyConversationID matches the conversation_id agy prints, a UUID. Only
 // a match is used in a path.
