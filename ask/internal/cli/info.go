@@ -18,6 +18,7 @@ import (
 	"github.com/chadmayfield/agent-kit/ask/internal/config"
 	"github.com/chadmayfield/agent-kit/ask/internal/record"
 	"github.com/chadmayfield/agent-kit/ask/internal/runner"
+	"github.com/chadmayfield/agent-kit/ask/internal/workspace"
 )
 
 // listTimeout bounds a tool's own list command. Tests lower it.
@@ -29,18 +30,15 @@ type outputFunc func(binary string, env []string, args ...string) ([]byte, error
 
 // runOutput is the default outputFunc. It runs the command the way ask runs
 // a tool: in its own process group, with listTimeout covering the whole
-// group, a new private folder (mode 0700, removed afterwards) as its
-// working folder, and signals passed on. A shared temp folder such as
-// /tmp would let another local user plant a project config there for
-// the tool to load.
+// group, a new private folder (mode 0700, removed afterwards) in
+// workspace.PrivateRoot as its working folder, and signals passed on.
+// Tools look for project config in parent folders, so a folder under a
+// shared temp folder such as /tmp would let another local user plant a
+// config there for the tool to load.
 func runOutput(signals <-chan os.Signal) outputFunc {
 	return func(bin string, env []string, args ...string) ([]byte, error) {
-		dir, err := os.MkdirTemp("", "ask-list-")
+		dir, err := workspace.MkdirPrivate("ask-list-")
 		if err != nil {
-			return nil, fmt.Errorf("make a working folder: %w", err)
-		}
-		if err := os.Chmod(dir, 0o700); err != nil {
-			_ = os.RemoveAll(dir)
 			return nil, fmt.Errorf("make a working folder: %w", err)
 		}
 		inv := runner.Invocation{Binary: bin, Args: args, Env: env, Dir: dir,
