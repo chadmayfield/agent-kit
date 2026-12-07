@@ -1676,7 +1676,7 @@ func TestRefusalNamesTheTestedRange(t *testing.T) {
 	if code := run(t, f.d, "fake", "m", "hi"); code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
-	if !strings.Contains(f.err.String(), `version "fake 2.0.0" is outside the tested range 1.x (last tested "fake 1.0.0")`) {
+	if !strings.Contains(f.err.String(), `version "fake 2.0.0" is not covered by the read-only test, which counts for 1.x (last tested "fake 1.0.0")`) {
 		t.Errorf("refusal %q does not name the range", f.err.String())
 	}
 }

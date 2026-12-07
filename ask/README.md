@@ -476,8 +476,10 @@ What goes into the copy:
   fsmonitor, diff and filter commands are all gone. The `hooks` folder,
   git's older push destinations `remotes` and `branches`, `commondir`,
   `gitdir`, `objects/info/alternates`, a `.git` file or symlink, and any
-  symlink inside a git folder are left out. Git file names match in any
-  case, as git finds them on a case-insensitive disk.
+  symlink inside a git folder are left out. These names match only in a
+  git folder's top level and its `worktrees/<name>/` folders, so a branch
+  named `config` keeps its ref. Git file names match in any case, as git
+  finds them on a case-insensitive disk.
 - Git in the copy runs with `GIT_CEILING_DIRECTORIES` set to the copy's
   private folder, so it cannot find a repository above it, and with
   `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, so your
@@ -810,12 +812,13 @@ Each message below appears on stderr after `ask: `.
   The tool has no verified read-only setup. Add `--write` if the tool may
   edit files, or use claude for a read-only run.
 
-- `<tool> version "<found>" is outside the tested range <range> (last tested "<tested>"); read-only is refused until the test in ask/docs/read-only-tests.md passes on it`
+- `<tool> version "<found>" is not covered by the read-only test, which counts for <range> (last tested "<tested>"); read-only is refused until the test in ask/docs/read-only-tests.md passes on it`
 
   The installed tool is outside the versions its read-only setup was
   tested on. The range is the tested major version, such as `2.x`, or for
-  a 0.x tool the major and minor version, such as `0.163.x`. Use
-  `--write` until the test in
+  a 0.x tool the major and minor version, such as `0.163.x`. When ask
+  cannot read a version number from the last tested version, the range
+  reads `the tested version`. Use `--write` until the test in
   [docs/read-only-tests.md](docs/read-only-tests.md) passes on the new
   version.
 
