@@ -30,10 +30,10 @@ type Limits struct {
 // limit.
 var ErrTooLarge = errors.New("the folder is too large to review in a copy")
 
-// Copy copies src into a new temp folder with mode 0700 and returns the
-// copy's path, which ends in src's base name, and a cleanup that removes
-// the temp folder. src may be a symlink to a folder; its real path is
-// copied.
+// Copy copies src into a new folder with mode 0700 in PrivateRoot, not the
+// shared temp folder, and returns the copy's path, which ends in src's
+// base name, and a cleanup that removes the new folder. src may be a
+// symlink to a folder; its real path is copied.
 //
 // Regular files and folders keep their permission bits. A symlink is kept
 // only when it is relative, not named .git, not inside a git folder, and
@@ -60,7 +60,7 @@ func Copy(ctx context.Context, src string, limits Limits) (dir string, cleanup f
 	if fi, err := os.Stat(srcReal); err != nil || !fi.IsDir() {
 		return "", nil, fmt.Errorf("copy %s: not a folder", filepath.Base(src))
 	}
-	root, err := os.MkdirTemp("", "ask-review-")
+	root, err := MkdirPrivate("ask-review-")
 	if err != nil {
 		return "", nil, fmt.Errorf("make the copy folder: %w", err)
 	}

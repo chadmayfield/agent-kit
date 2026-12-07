@@ -342,6 +342,9 @@ func reviewOne(ctx context.Context, d Deps, tc config.ToolConfig, p reviewPick, 
 		// the user's global or system git config, which can name
 		// remotes, credential helpers and commands. The real path
 		// matches what the tool sees as its working folder.
+		// GIT_OPTIONAL_LOCKS=0 stops git status from rewriting .git/index:
+		// the copy has new mtimes and inodes, so every index entry looks
+		// stale, and the rewrite would show up as a changed file.
 		ceiling := filepath.Dir(copyDir)
 		if real, err := filepath.EvalSymlinks(ceiling); err == nil {
 			ceiling = real
@@ -350,6 +353,7 @@ func reviewOne(ctx context.Context, d Deps, tc config.ToolConfig, p reviewPick, 
 			"GIT_CEILING_DIRECTORIES=" + ceiling,
 			"GIT_CONFIG_GLOBAL=/dev/null",
 			"GIT_CONFIG_NOSYSTEM=1",
+			"GIT_OPTIONAL_LOCKS=0",
 		}
 	}
 

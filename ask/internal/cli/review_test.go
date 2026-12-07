@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chadmayfield/agent-kit/ask/internal/adapter"
+	"github.com/chadmayfield/agent-kit/ask/internal/workspace"
 )
 
 // newReview sets up claude (verified read-only), codex and agy (both
@@ -170,7 +171,7 @@ func TestReviewSignalStopsAll(t *testing.T) {
 	if strings.Contains(f.out.String(), "late") {
 		t.Error("a review finished after the signal")
 	}
-	tmp := os.TempDir()
+	tmp := privateRoot(t)
 	ents, _ := os.ReadDir(tmp)
 	for _, e := range ents {
 		if strings.HasPrefix(e.Name(), "ask-review-") {
@@ -465,10 +466,11 @@ func TestReviewCleanupWarningShown(t *testing.T) {
 		"codex": `/bin/cat >/dev/null; /usr/bin/chflags uchg main.go; echo ok`,
 	})
 	t.Cleanup(func() {
-		ents, _ := os.ReadDir(os.TempDir())
+		tmp := privateRoot(t)
+		ents, _ := os.ReadDir(tmp)
 		for _, e := range ents {
 			if strings.HasPrefix(e.Name(), "ask-review-") {
-				p := filepath.Join(os.TempDir(), e.Name())
+				p := filepath.Join(tmp, e.Name())
 				_ = exec.Command("/usr/bin/chflags", "-R", "nouchg", p).Run()
 				_ = os.RemoveAll(p)
 			}
@@ -516,10 +518,11 @@ func TestReviewRedactsCleanupWarning(t *testing.T) {
 	roSecretConfig(t, f, "codex")
 	writeSecrets(t, f.home, value)
 	t.Cleanup(func() {
-		ents, _ := os.ReadDir(os.TempDir())
+		tmp := privateRoot(t)
+		ents, _ := os.ReadDir(tmp)
 		for _, e := range ents {
 			if strings.HasPrefix(e.Name(), "ask-review-") {
-				p := filepath.Join(os.TempDir(), e.Name())
+				p := filepath.Join(tmp, e.Name())
 				_ = exec.Command("/usr/bin/chflags", "-R", "nouchg", p).Run()
 				_ = os.RemoveAll(p)
 			}
@@ -531,5 +534,62 @@ func TestReviewRedactsCleanupWarning(t *testing.T) {
 	}
 	if strings.Contains(f.err.String(), value) {
 		t.Errorf("the cleanup warning leaked the secret: %q", f.err.String())
+	}
+}
+
+// privateRoot returns the folder that holds ask's copies in this test's
+// home.
+func privateRoot(t *testing.T) string {
+	t.Helper()
+	root, err := workspace.PrivateRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestReviewCopyIsInPrivateRoot(t *testing.T) {
+	f, project := newReview(t, map[string]string{
+		"codex": `/bin/cat >/dev/null; echo "pwd=$(pwd)"`,
+	})
+	if code := run(t, f.d, "review", "-C", project, "--codex", "sol", "hi"); code != 0 {
+		t.Fatalf("exit %d; stderr %q", code, f.err.String())
+	}
+	out := f.out.String()
+	i := strings.Index(out, "pwd=")
+	if i < 0 {
+		t.Fatalf("no output:\n%s", out)
+	}
+	pwd := strings.TrimPrefix(strings.Fields(out[i:])[0], "pwd=")
+	root, err := filepath.EvalSymlinks(privateRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(filepath.Dir(pwd)) != root {
+		t.Errorf("copy at %q, want it in %q", pwd, root)
+	}
+}
+
+func TestReviewCopyGitStatusLeavesIndex(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not installed")
+	}
+	f, project := newReview(t, map[string]string{
+		"codex": fmt.Sprintf(`/bin/cat >/dev/null; %q status --short >/dev/null && echo ok`, git),
+	})
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", "main.go"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"},
+	} {
+		cmd := exec.Command(git, append([]string{"-C", project}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if code := run(t, f.d, "review", "-C", project, "--codex", "sol", "hi"); code != 0 {
+		t.Fatalf("exit %d, want 0; stdout %q stderr %q", code, f.out.String(), f.err.String())
 	}
 }

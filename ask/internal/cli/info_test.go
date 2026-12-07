@@ -15,6 +15,7 @@ import (
 
 	"github.com/chadmayfield/agent-kit/ask/internal/adapter"
 	"github.com/chadmayfield/agent-kit/ask/internal/record"
+	"github.com/chadmayfield/agent-kit/ask/internal/testenv"
 )
 
 const infoCfg = `{"tools": {
@@ -709,6 +710,7 @@ func TestCodexReadingEdgeCases(t *testing.T) {
 }
 
 func TestRunOutputUsesPrivateFolder(t *testing.T) {
+	testenv.Isolate(t)
 	env := []string{"PATH=/usr/bin:/bin"}
 	// ls -ld works the same on macOS and Linux; stat's flags do not.
 	out, err := runOutput(nil)("/bin/sh", env, "-c", "pwd; ls -ld .")
@@ -722,6 +724,13 @@ func TestRunOutputUsesPrivateFolder(t *testing.T) {
 	dir, perms := lines[0], strings.Fields(lines[1])[0]
 	if !strings.Contains(filepath.Base(dir), "ask-list-") {
 		t.Errorf("working folder %q is not a fresh ask folder", dir)
+	}
+	root, err := filepath.EvalSymlinks(privateRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(dir) != root {
+		t.Errorf("working folder %q is not in %q", dir, root)
 	}
 	if !strings.HasPrefix(perms, "drwx------") {
 		t.Errorf("working folder permissions %s, want drwx------", perms)

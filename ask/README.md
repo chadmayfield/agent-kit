@@ -449,7 +449,11 @@ with `--write`.
 - A tool whose read-only setup is verified for the installed version runs
   in the real folder. Today that is claude, with its guard, and codex.
 - Any other tool runs in a throwaway copy of the folder: a new private
-  temp folder (mode 0700) that `ask` removes afterwards. Its read-only
+  folder (mode 0700) under `ask` in your cache folder (`~/.cache/ask` on
+  Linux, `~/Library/Caches/ask` on macOS) that `ask` removes afterwards.
+  It is not under the shared temp folder, because tools look for
+  instruction and config files in parent folders, and another local user
+  can write to `/tmp`. Its read-only
   setup is unverified, so `ask` takes a fingerprint of the copy before and
   after. If anything changed, that review fails with `changed files` and
   lists up to 10 of them.
@@ -475,9 +479,11 @@ What goes into the copy:
   symlink inside a git folder are left out. Git file names match in any
   case, as git finds them on a case-insensitive disk.
 - Git in the copy runs with `GIT_CEILING_DIRECTORIES` set to the copy's
-  temp folder, so it cannot find a repository above it, and with
+  private folder, so it cannot find a repository above it, and with
   `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, so your
-  global and system git config do not apply. Together, git in the copy
+  global and system git config do not apply. It also runs with
+  `GIT_OPTIONAL_LOCKS=0`, so `git status` does not rewrite `.git/index`
+  and fail the review with a changed file. Together, git in the copy
   has no configured remote to push to and runs no configured commands.
 - Folders and links named `.agents` or `.agent`, in any case and at any
   depth, are left out. agy runs the hooks, plugins and MCP servers they

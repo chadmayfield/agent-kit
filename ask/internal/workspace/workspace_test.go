@@ -16,13 +16,26 @@ import (
 
 var noLimits = Limits{MaxBytes: 1 << 30, MaxFiles: 100000}
 
-// tree builds a small source folder and points TMPDIR at a fresh folder,
-// so tests can see what Copy leaves behind.
+// isolateCache points HOME and XDG_CACHE_HOME at a fresh folder, so
+// PrivateRoot is new and empty, and returns PrivateRoot.
+func isolateCache(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	root, err := PrivateRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// tree builds a small source folder and gives the test its own
+// PrivateRoot, so tests can see what Copy leaves behind.
 func tree(t *testing.T) (src, tmp string) {
 	t.Helper()
 	src = t.TempDir()
-	tmp = t.TempDir()
-	t.Setenv("TMPDIR", tmp)
+	tmp = isolateCache(t)
 	write := func(rel, data string, mode os.FileMode) {
 		p := filepath.Join(src, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -323,7 +336,7 @@ func TestCopiedRepoCannotPush(t *testing.T) {
 		t.Skip("git not installed")
 	}
 	src := t.TempDir()
-	t.Setenv("TMPDIR", t.TempDir())
+	isolateCache(t)
 	git := func(dir string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
@@ -613,7 +626,7 @@ func TestCopiedRepoIgnoresCommandSettings(t *testing.T) {
 		t.Skip("git not installed")
 	}
 	src := t.TempDir()
-	t.Setenv("TMPDIR", t.TempDir())
+	isolateCache(t)
 	marker := filepath.Join(t.TempDir(), "ran")
 	bare := filepath.Join(t.TempDir(), "bare.git")
 	git := func(dir string, args ...string) (string, error) {
@@ -1056,5 +1069,59 @@ func TestCopyLeavesOutCaseFoldedNames(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(dir, rel)); !os.IsNotExist(err) {
 			t.Errorf("%q was copied", rel)
 		}
+	}
+}
+
+func TestPrivateRoot(t *testing.T) {
+	root := isolateCache(t)
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != filepath.Join(cache, "ask") {
+		t.Errorf("private root %q, want ask in the cache folder %q", root, cache)
+	}
+	fi, err := os.Lstat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o700 {
+		t.Errorf("mode %o, want 700", fi.Mode().Perm())
+	}
+	// A loose mode is tightened.
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrivateRoot(); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Lstat(root); fi.Mode().Perm() != 0o700 {
+		t.Errorf("mode %o after a second call, want 700", fi.Mode().Perm())
+	}
+	dir, err := MkdirPrivate("ask-x-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(dir) != root || !strings.HasPrefix(filepath.Base(dir), "ask-x-") {
+		t.Errorf("MkdirPrivate made %q, want ask-x-* in %q", dir, root)
+	}
+	if fi, _ := os.Lstat(dir); fi.Mode().Perm() != 0o700 {
+		t.Errorf("new folder mode %o, want 700", fi.Mode().Perm())
+	}
+}
+
+func TestPrivateRootRefusesSymlink(t *testing.T) {
+	root := isolateCache(t)
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrivateRoot(); err == nil {
+		t.Error("PrivateRoot accepted a symlink")
+	}
+	if _, err := MkdirPrivate("ask-x-"); err == nil {
+		t.Error("MkdirPrivate made a folder through a symlink")
 	}
 }
