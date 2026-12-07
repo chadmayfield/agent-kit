@@ -269,15 +269,35 @@ func foldsToAny(name string, names []string) bool {
 	return false
 }
 
-// isAlternates reports whether rel ends in objects/info/alternates, matched
-// with Unicode case folding.
-func isAlternates(rel string) bool {
+// isAlternates reports whether p is objects/info/alternates directly in a
+// git folder, matched with Unicode case folding. rel is p relative to the
+// copy's root.
+func isAlternates(rel, p string) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	if len(parts) < 3 {
 		return false
 	}
 	tail := parts[len(parts)-3:]
-	return strings.EqualFold(tail[0], "objects") && strings.EqualFold(tail[1], "info") && strings.EqualFold(tail[2], "alternates")
+	return strings.EqualFold(tail[0], "objects") && strings.EqualFold(tail[1], "info") && strings.EqualFold(tail[2], "alternates") &&
+		isGitDir(filepath.Dir(filepath.Dir(filepath.Dir(p))))
+}
+
+// inGitTop reports whether p sits directly in a git folder, or in
+// worktrees/<name>/ of one, where git reads its own files. A file deeper
+// down, such as refs/heads/config for a branch named config, is
+// repository data.
+func inGitTop(root, p string) bool {
+	dir := filepath.Dir(p)
+	if isGitDir(dir) {
+		return true
+	}
+	wts := filepath.Dir(dir)
+	owner := filepath.Dir(wts)
+	rel, err := filepath.Rel(root, owner)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return strings.EqualFold(filepath.Base(wts), "worktrees") && isGitDir(owner)
 }
 
 // isGitDir reports whether dir itself is a git folder: named .git in any
@@ -286,16 +306,17 @@ func isGitDir(dir string) bool {
 	return isDotGit(filepath.Base(dir)) || looksLikeGitDir(dir)
 }
 
-// gitPointerFiles name files inside a git folder that point git at
-// another repository or checkout; they are removed from a copy. Names are
-// matched in lower case.
+// gitPointerFiles name files in a git folder that point git at another
+// repository or checkout; they are removed from a copy. Names are matched
+// with Unicode case folding.
 var gitPointerFiles = []string{"commondir", "gitdir"}
 
 // cleanGit cleans every git folder in the copy at dst, at any depth:
 // submodules, nested, bare and worktree git folders included. Each config
 // and config.worktree is rebuilt by cleanGitConfig. commondir, gitdir and
 // objects/info/alternates are removed, since they point git outside the
-// copy.
+// copy. Only those names in a git folder's own top level, or in its
+// worktrees/<name>/, are touched. A branch named config is left alone.
 func cleanGit(ctx context.Context, dst string) error {
 	// Decide every action before changing anything: removing commondir
 	// first would make its folder stop looking like a git folder.
@@ -321,10 +342,11 @@ func cleanGit(ctx context.Context, dst string) error {
 		// Git reaches these names in any case on a case-insensitive file
 		// system, so they are matched with Unicode case folding.
 		name := d.Name()
+		top := inGitTop(dst, p)
 		switch {
-		case foldsToAny(name, gitPointerFiles), isAlternates(rel):
+		case top && foldsToAny(name, gitPointerFiles), isAlternates(rel, p):
 			actions = append(actions, action{p, rel, true})
-		case foldsToAny(name, []string{"config", "config.worktree"}):
+		case top && foldsToAny(name, []string{"config", "config.worktree"}):
 			// Copy leaves out every symlink inside a git folder, so this
 			// is a regular file.
 			actions = append(actions, action{p, rel, false})

@@ -394,7 +394,7 @@ func checkReadOnly(a adapter.Adapter, tool, bin string, version func(string) (st
 		return adapter.Refuse("cannot read the %s version, so its read-only test does not apply", tool)
 	}
 	if !ro.Covers(ver) {
-		return adapter.Refuse("%s version %q is outside the tested range %s (last tested %q); read-only is refused until the test in ask/docs/read-only-tests.md passes on it", tool, ver, ro.Range(), ro.LastTested)
+		return adapter.Refuse("%s version %q is not covered by the read-only test, which counts for %s (last tested %q); read-only is refused until the test in ask/docs/read-only-tests.md passes on it", tool, ver, ro.Range(), ro.LastTested)
 	}
 	return nil
 }

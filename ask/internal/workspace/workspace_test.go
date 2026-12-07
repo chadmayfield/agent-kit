@@ -442,6 +442,9 @@ func TestCopySanitizesEveryGitFolder(t *testing.T) {
 	}
 	write(".git/config", remote)
 	write(".git/config.worktree", remote)
+	// A submodule's git folder holds HEAD and refs, as git makes it.
+	write(".git/modules/lib/HEAD", "ref: refs/heads/main\n")
+	write(".git/modules/lib/refs/heads/main", "0000000000000000000000000000000000000000\n")
 	write(".git/modules/lib/config", remote)
 	write("vendor/dep/.git/config", remote)
 	write(".git/commondir", "/real/repo/.git\n")
@@ -485,6 +488,62 @@ func TestCopySanitizesEveryGitFolder(t *testing.T) {
 	// Files outside .git folders are copied as they are.
 	if data, _ := os.ReadFile(filepath.Join(dir, "shared.gitconfig")); string(data) != remote {
 		t.Errorf("shared.gitconfig outside .git changed: %q", data)
+	}
+}
+
+func TestCopyKeepsRefsNamedLikeGitFiles(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	src := t.TempDir()
+	other := t.TempDir()
+	isolateCache(t)
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(src, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(src, "f.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(src, "add", "f.txt")
+	git(src, "commit", "-q", "-m", "first")
+	// Branches named like the git files cleanGit rewrites or removes, and
+	// a worktree whose gitdir file must still be removed.
+	for _, b := range []string{"config", "gitdir", "commondir", "config.worktree"} {
+		git(src, "branch", b)
+	}
+	git(src, "worktree", "add", "-q", filepath.Join(other, "wt"), "-b", "wt")
+	want := git(src, "rev-parse", "main")
+
+	dir, cleanup, err := Copy(context.Background(), src, noLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cleanup() }()
+	for _, b := range []string{"config", "gitdir", "commondir", "config.worktree"} {
+		rel := filepath.Join(".git", "refs", "heads", b)
+		data, err := os.ReadFile(filepath.Join(dir, rel))
+		if err != nil {
+			t.Errorf("%s: %v", rel, err)
+			continue
+		}
+		if strings.TrimSpace(string(data)) != want {
+			t.Errorf("%s changed in the copy: %q, want %q", rel, data, want)
+		}
+		if got := git(dir, "rev-parse", "refs/heads/"+b); got != want {
+			t.Errorf("branch %s in the copy is %q, want %q", b, got, want)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".git", "worktrees", "wt", "gitdir")); !os.IsNotExist(err) {
+		t.Errorf(".git/worktrees/wt/gitdir was copied; it points git outside the copy")
 	}
 }
 
