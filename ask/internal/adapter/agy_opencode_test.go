@@ -497,6 +497,26 @@ func TestOpencodeParseReportsToolError(t *testing.T) {
 	}
 }
 
+func TestOpencodeParseOddErrorShapeStillReportsError(t *testing.T) {
+	for _, out := range []string{
+		`{"type":"error","error":"provider down"}`,
+		`{"type":"error","error":{"type":"provider.auth","status":"401"}}`,
+		`{"type":"error","error":["x"]}`,
+	} {
+		_, err := NewOpencode().Parse([]byte(out + "\n"))
+		var te *ToolError
+		if !errors.As(err, &te) || te.Msg != "opencode reported an error" {
+			t.Errorf("%s: err = %v, want the generic opencode error", out, err)
+		}
+	}
+	// An odd error field does not hide the rest of the line.
+	out := []byte(`{"type":"text","error":"x","part":{"text":"OK","tokens":{"input":3,"output":2}}}` + "\n")
+	res, err := NewOpencode().Parse(out)
+	if err != nil || res.Final != "OK" || res.InputTokens != 3 || res.OutputTokens != 2 {
+		t.Errorf("Parse = %+v, %v; want the answer and its tokens", res, err)
+	}
+}
+
 func TestOpencodeParseKeepsAnswerAfterRecoveredError(t *testing.T) {
 	out := []byte(`{"type":"error","error":{"type":"provider.rate_limit","status":429}}` + "\n" +
 		`{"type":"text","part":{"text":"OK"}}` + "\n")

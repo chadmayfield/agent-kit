@@ -78,8 +78,10 @@ func (o *opencode) Parse(stdout []byte) (Result, error) {
 		}
 		lines++
 		var ev struct {
-			Type  string              `json:"type"`
-			Error *opencodeErrorEvent `json:"error"`
+			Type string `json:"type"`
+			// Decoded on its own, so an error field of another shape
+			// does not drop the whole line.
+			Error json.RawMessage `json:"error"`
 			Part  *struct {
 				Text   string `json:"text"`
 				Tokens *struct {
@@ -93,7 +95,7 @@ func (o *opencode) Parse(stdout []byte) (Result, error) {
 		}
 		parsed++
 		if ev.Type == "error" && toolErr == nil {
-			toolErr = opencodeError(ev.Error)
+			toolErr = opencodeError(decodeOpencodeError(ev.Error))
 		}
 		if ev.Part == nil {
 			continue
@@ -121,6 +123,17 @@ func (o *opencode) Parse(stdout []byte) (Result, error) {
 type opencodeErrorEvent struct {
 	Type   string `json:"type"`
 	Status int    `json:"status"`
+}
+
+// decodeOpencodeError returns the error field as an opencodeErrorEvent, or
+// nil when it is missing or not that shape, such as a string or a status
+// given as a string. nil gives the generic error message.
+func decodeOpencodeError(raw json.RawMessage) *opencodeErrorEvent {
+	var e opencodeErrorEvent
+	if len(raw) == 0 || json.Unmarshal(raw, &e) != nil {
+		return nil
+	}
+	return &e
 }
 
 // opencodeError describes an opencode error event from its type and status
